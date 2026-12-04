@@ -1,0 +1,164 @@
+{
+  "scenario_name": "community_coldchain_degraded_stress",
+  "as_of_ts": 1733290000,
+  "default_request": {
+    "request_id": "req-degraded-001",
+    "query_text": "速冻雪糕 500g 冷藏巴氏鲜奶",
+    "as_of_ts": 1733290000,
+    "depot_id": "depot-overload-09",
+    "top_k": 5,
+    "user_tier": "standard"
+  },
+  "corpus_docs": [
+    {
+      "doc_id": "deg-doc-1",
+      "sku_id": "SKU-ICE-500",
+      "title": "速冻牛乳雪糕 500g",
+      "category": "冷冻甜品",
+      "temp_zone": "frozen",
+      "indexed_at": 1733200000,
+      "tags": ["速冻", "雪糕", "500g"]
+    },
+    {
+      "doc_id": "deg-doc-future",
+      "sku_id": "SKU-FUTURE-ONLY",
+      "title": "未来时段未生效雪糕 500g",
+      "category": "冷冻甜品",
+      "temp_zone": "frozen",
+      "indexed_at": 1733500000,
+      "tags": ["速冻", "雪糕"]
+    }
+  ],
+  "thermal_mesh_nodes": [
+    {
+      "depot_id": "depot-overload-09",
+      "supported_zones": ["frozen", "chilled", "ambient"],
+      "insulated_pack_available": false,
+      "estimated_transit_min": 32.0,
+      "ambient_temp_c": 38.5,
+      "max_insulated_transit_min": 25.0
+    }
+  ],
+  "thermal_rules": [
+    {
+      "rule_id": "RULE-DEG-ALLOW-ICE",
+      "rule_kind": "AMBIENT_TOLERANT_OVERRIDE",
+      "action": "ALLOW",
+      "target_sku_id": "SKU-ICE-500",
+      "reason_code": "THERMAL_LOOSE_ALLOW"
+    },
+    {
+      "rule_id": "RULE-DEG-SURGE-LOCK",
+      "rule_kind": "SUMMER_AMBIENT_SURGE_GUARD",
+      "action": "BLOCK",
+      "target_zone": "frozen",
+      "min_ambient_temp_c": 37.0,
+      "reason_code": "THERMAL_SUMMER_SURGE_BLOCK"
+    }
+  ],
+  "batch_lots": [
+    {
+      "lot_id": "LOT-ICE-OK",
+      "sku_id": "SKU-ICE-500",
+      "temp_zone": "frozen",
+      "mfg_ts": 1733000000,
+      "exp_ts": 1735000000
+    },
+    {
+      "lot_id": "LOT-MILK-EXACT-EXP",
+      "sku_id": "SKU-MILK-BOUNDARY",
+      "temp_zone": "chilled",
+      "mfg_ts": 1733100000,
+      "exp_ts": 1733290000
+    },
+    {
+      "lot_id": "LOT-SALAD-PRE-MFG",
+      "sku_id": "SKU-SALAD-FUTURE",
+      "temp_zone": "chilled",
+      "mfg_ts": 1733295000,
+      "exp_ts": 1733500000
+    },
+    {
+      "lot_id": "LOT-BERRY-OVERLOAD",
+      "sku_id": "SKU-BERRY-400",
+      "temp_zone": "chilled",
+      "mfg_ts": 1733200000,
+      "exp_ts": 1733600000
+    }
+  ],
+  "initial_embargoes": [],
+  "depot_slots": [
+    {
+      "depot_id": "depot-overload-09",
+      "temp_zone": "frozen",
+      "max_slots": 6,
+      "used_slots": 6,
+      "coldpack_capacity_kg": 10.0,
+      "coldpack_used_kg": 9.9,
+      "ambient_temp_c": 38.5
+    },
+    {
+      "depot_id": "depot-overload-09",
+      "temp_zone": "chilled",
+      "max_slots": 8,
+      "used_slots": 8,
+      "coldpack_capacity_kg": 12.0,
+      "coldpack_used_kg": 11.9,
+      "ambient_temp_c": 38.5
+    }
+  ],
+  "raw_candidates": [
+    {
+      "sku_id": "SKU-ICE-500",
+      "lot_id": "LOT-ICE-OK",
+      "depot_id": "depot-overload-09",
+      "title": "速冻牛乳雪糕 500g",
+      "temp_zone": "frozen",
+      "channel": "hot_item",
+      "raw_score": 420.0,
+      "pack_grams": 500.0,
+      "unit_weight_kg": 0.6,
+      "base_margin": 0.30,
+      "relevance_grade": 3
+    },
+    {
+      "sku_id": "SKU-MILK-BOUNDARY",
+      "lot_id": "LOT-MILK-EXACT-EXP",
+      "depot_id": "depot-overload-09",
+      "title": "临界到期巴氏鲜奶 950ml",
+      "temp_zone": "chilled",
+      "channel": "hot_item",
+      "raw_score": -415.0,
+      "pack_grams": 950.0,
+      "unit_weight_kg": 1.0,
+      "base_margin": 0.25,
+      "relevance_grade": 2
+    },
+    {
+      "sku_id": "SKU-SALAD-FUTURE",
+      "lot_id": "LOT-SALAD-PRE-MFG",
+      "depot_id": "depot-overload-09",
+      "title": "未到起售窗鲜切沙拉 250g",
+      "temp_zone": "chilled",
+      "channel": "bm25",
+      "raw_score": 385.0,
+      "pack_grams": 250.0,
+      "unit_weight_kg": 0.3,
+      "base_margin": 0.28,
+      "relevance_grade": 1
+    },
+    {
+      "sku_id": "SKU-BERRY-400",
+      "lot_id": "LOT-BERRY-OVERLOAD",
+      "depot_id": "depot-overload-09",
+      "title": "冷鲜蓝莓 400g",
+      "temp_zone": "chilled",
+      "channel": "collab",
+      "raw_score": 0.96,
+      "pack_grams": 400.0,
+      "unit_weight_kg": 0.45,
+      "base_margin": 0.32,
+      "relevance_grade": 2
+    }
+  ]
+}

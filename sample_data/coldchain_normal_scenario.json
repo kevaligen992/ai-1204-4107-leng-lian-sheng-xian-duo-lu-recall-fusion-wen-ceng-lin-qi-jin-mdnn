@@ -1,0 +1,394 @@
+{
+  "scenario_name": "community_coldchain_normal",
+  "as_of_ts": 1733290000,
+  "default_request": {
+    "request_id": "req-normal-001",
+    "query_text": "冷冻黑虎虾仁 500g 冰鲜三文鱼 巴氏鲜奶",
+    "as_of_ts": 1733290000,
+    "depot_id": "depot-sh-01",
+    "top_k": 8,
+    "user_tier": "plus"
+  },
+  "corpus_docs": [
+    {
+      "doc_id": "doc-001",
+      "sku_id": "SKU-SHRIMP-500",
+      "title": "冷冻去虾线黑虎虾仁 500g 净重装",
+      "category": "冻品海鲜",
+      "temp_zone": "frozen",
+      "indexed_at": 1733200000,
+      "tags": ["冷冻", "黑虎虾", "虾仁", "500g"]
+    },
+    {
+      "doc_id": "doc-002",
+      "sku_id": "SKU-MILK-950",
+      "title": "每日巴氏鲜牛奶 950ml 冷藏直达",
+      "category": "低温乳品",
+      "temp_zone": "chilled",
+      "indexed_at": 1733210000,
+      "tags": ["冷藏", "巴氏", "鲜奶", "鲜牛奶"]
+    },
+    {
+      "doc_id": "doc-003",
+      "sku_id": "SKU-SALMON-300",
+      "title": "冰鲜挪威三文鱼刺身 300g 现切",
+      "category": "冰鲜水产",
+      "temp_zone": "chilled",
+      "indexed_at": 1733220000,
+      "tags": ["冰鲜", "三文鱼", "刺身", "冷藏"]
+    },
+    {
+      "doc_id": "doc-004",
+      "sku_id": "SKU-STEAK-400",
+      "title": "谷饲原切安格斯牛排 400g 速冻锁鲜",
+      "category": "冷冻肉禽",
+      "temp_zone": "frozen",
+      "indexed_at": 1733230000,
+      "tags": ["速冻", "安格斯", "原切", "牛排"]
+    },
+    {
+      "doc_id": "doc-005",
+      "sku_id": "SKU-CHERRY-500",
+      "title": "智利车厘子 JJ级 500g 冷藏保鲜",
+      "category": "冷藏鲜果",
+      "temp_zone": "chilled",
+      "indexed_at": 1733240000,
+      "tags": ["冷藏", "车厘子", "500g"]
+    },
+    {
+      "doc_id": "doc-006",
+      "sku_id": "SKU-APPLE-1000",
+      "title": "烟台红富士苹果 1kg 常温礼盒",
+      "category": "常温果蔬",
+      "temp_zone": "ambient",
+      "indexed_at": 1733250000,
+      "tags": ["常温", "苹果", "1kg"]
+    },
+    {
+      "doc_id": "doc-007",
+      "sku_id": "SKU-SHRIMP-PASTE",
+      "title": "手工速冻青虾滑 200g 火锅冻品",
+      "category": "冻品丸滑",
+      "temp_zone": "frozen",
+      "indexed_at": 1733260000,
+      "tags": ["速冻", "冻品", "虾仁"]
+    },
+    {
+      "doc_id": "doc-future-901",
+      "sku_id": "SKU-FUTURE-CRAB",
+      "title": "未来上架黑虎虾仁帝王蟹礼盒 500g",
+      "category": "冻品海鲜",
+      "temp_zone": "frozen",
+      "indexed_at": 1733350000,
+      "tags": ["冷冻", "黑虎虾", "虾仁", "未来批次"]
+    },
+    {
+      "doc_id": "doc-future-902",
+      "sku_id": "SKU-FUTURE-MILK",
+      "title": "未来上架巴氏鲜奶限量款 950ml",
+      "category": "低温乳品",
+      "temp_zone": "chilled",
+      "indexed_at": 1733390000,
+      "tags": ["巴氏", "鲜奶", "冷藏"]
+    }
+  ],
+  "thermal_mesh_nodes": [
+    {
+      "depot_id": "depot-sh-01",
+      "supported_zones": ["frozen", "chilled", "ambient"],
+      "insulated_pack_available": true,
+      "estimated_transit_min": 22.0,
+      "ambient_temp_c": 23.5,
+      "max_insulated_transit_min": 38.0
+    },
+    {
+      "depot_id": "depot-sh-02",
+      "supported_zones": ["ambient"],
+      "insulated_pack_available": true,
+      "estimated_transit_min": 30.0,
+      "ambient_temp_c": 31.0,
+      "max_insulated_transit_min": 35.0
+    }
+  ],
+  "thermal_rules": [
+    {
+      "rule_id": "RULE-ALLOW-OVERRIDE-PASTE",
+      "rule_kind": "AMBIENT_TOLERANT_OVERRIDE",
+      "action": "ALLOW",
+      "target_sku_id": "SKU-SHRIMP-PASTE",
+      "reason_code": "THERMAL_OVERRIDE_ALLOW"
+    },
+    {
+      "rule_id": "RULE-HAZARD-LOCK-PASTE",
+      "rule_kind": "MANDATORY_HAZARD_LOCK",
+      "action": "BLOCK",
+      "target_sku_id": "SKU-SHRIMP-PASTE",
+      "reason_code": "THERMAL_HAZARD_CONFLICT_BLOCK"
+    }
+  ],
+  "batch_lots": [
+    {
+      "lot_id": "LOT-SHRIMP-241204A",
+      "sku_id": "SKU-SHRIMP-500",
+      "temp_zone": "frozen",
+      "mfg_ts": 1733000000,
+      "exp_ts": 1735600000,
+      "origin_batch_code": "ZJ-20241204-A"
+    },
+    {
+      "lot_id": "LOT-MILK-241204B",
+      "sku_id": "SKU-MILK-950",
+      "temp_zone": "chilled",
+      "mfg_ts": 1733240000,
+      "exp_ts": 1733450000,
+      "origin_batch_code": "SH-20241204-B"
+    },
+    {
+      "lot_id": "LOT-SALMON-241204C",
+      "sku_id": "SKU-SALMON-300",
+      "temp_zone": "chilled",
+      "mfg_ts": 1733250000,
+      "exp_ts": 1733390000,
+      "origin_batch_code": "NO-20241204-C"
+    },
+    {
+      "lot_id": "LOT-STEAK-241204D",
+      "sku_id": "SKU-STEAK-400",
+      "temp_zone": "frozen",
+      "mfg_ts": 1732900000,
+      "exp_ts": 1735900000,
+      "origin_batch_code": "AU-20241204-D"
+    },
+    {
+      "lot_id": "LOT-CHERRY-NEAREXP",
+      "sku_id": "SKU-CHERRY-500",
+      "temp_zone": "chilled",
+      "mfg_ts": 1733000000,
+      "exp_ts": 1733297200,
+      "origin_batch_code": "CL-20241201-E"
+    },
+    {
+      "lot_id": "LOT-APPLE-241204F",
+      "sku_id": "SKU-APPLE-1000",
+      "temp_zone": "ambient",
+      "mfg_ts": 1732500000,
+      "exp_ts": 1736000000,
+      "origin_batch_code": "SD-20241204-F"
+    },
+    {
+      "lot_id": "LOT-PASTE-241204G",
+      "sku_id": "SKU-SHRIMP-PASTE",
+      "temp_zone": "frozen",
+      "mfg_ts": 1733000000,
+      "exp_ts": 1735500000,
+      "origin_batch_code": "GD-20241204-G"
+    },
+    {
+      "lot_id": "LOT-YOGURT-EMBARGO",
+      "sku_id": "SKU-YOGURT-450",
+      "temp_zone": "chilled",
+      "mfg_ts": 1733200000,
+      "exp_ts": 1733800000,
+      "origin_batch_code": "JS-20241203-H"
+    }
+  ],
+  "initial_embargoes": [
+    {
+      "lot_id": "LOT-YOGURT-EMBARGO",
+      "sku_id": "SKU-YOGURT-450",
+      "reason_code": "BATCH_EMBARGO_LOCK",
+      "severity": "CRITICAL",
+      "issued_at": 1733285000,
+      "expires_at": null,
+      "active": true,
+      "notes": "冷链抽检酸度波动，临时锁定该批次"
+    }
+  ],
+  "depot_slots": [
+    {
+      "depot_id": "depot-sh-01",
+      "temp_zone": "frozen",
+      "max_slots": 12,
+      "used_slots": 4,
+      "coldpack_capacity_kg": 16.0,
+      "coldpack_used_kg": 3.5,
+      "ambient_temp_c": 23.5
+    },
+    {
+      "depot_id": "depot-sh-01",
+      "temp_zone": "chilled",
+      "max_slots": 16,
+      "used_slots": 6,
+      "coldpack_capacity_kg": 18.0,
+      "coldpack_used_kg": 4.2,
+      "ambient_temp_c": 23.5
+    },
+    {
+      "depot_id": "depot-sh-01",
+      "temp_zone": "ambient",
+      "max_slots": 20,
+      "used_slots": 5,
+      "coldpack_capacity_kg": 22.0,
+      "coldpack_used_kg": 3.0,
+      "ambient_temp_c": 23.5
+    }
+  ],
+  "raw_candidates": [
+    {
+      "sku_id": "SKU-SHRIMP-500",
+      "lot_id": "LOT-SHRIMP-241204A",
+      "depot_id": "depot-sh-01",
+      "title": "冷冻去虾线黑虎虾仁 500g",
+      "temp_zone": "frozen",
+      "channel": "bm25",
+      "raw_score": 26.4,
+      "pack_grams": 500.0,
+      "unit_weight_kg": 0.55,
+      "base_margin": 0.31,
+      "relevance_grade": 3
+    },
+    {
+      "sku_id": "SKU-SHRIMP-500",
+      "lot_id": "LOT-SHRIMP-241204A",
+      "depot_id": "depot-sh-01",
+      "title": "冷冻去虾线黑虎虾仁 500g",
+      "temp_zone": "frozen",
+      "channel": "collab",
+      "raw_score": 0.91,
+      "pack_grams": 500.0,
+      "unit_weight_kg": 0.55,
+      "base_margin": 0.31,
+      "relevance_grade": 3
+    },
+    {
+      "sku_id": "SKU-SHRIMP-500",
+      "lot_id": "LOT-SHRIMP-241204A",
+      "depot_id": "depot-sh-01",
+      "title": "冷冻去虾线黑虎虾仁 500g",
+      "temp_zone": "frozen",
+      "channel": "hot_item",
+      "raw_score": 118.5,
+      "pack_grams": 500.0,
+      "unit_weight_kg": 0.55,
+      "base_margin": 0.31,
+      "relevance_grade": 3
+    },
+    {
+      "sku_id": "SKU-SALMON-300",
+      "lot_id": "LOT-SALMON-241204C",
+      "depot_id": "depot-sh-01",
+      "title": "冰鲜挪威三文鱼刺身 300g",
+      "temp_zone": "chilled",
+      "channel": "bm25",
+      "raw_score": 21.8,
+      "pack_grams": 300.0,
+      "unit_weight_kg": 0.38,
+      "base_margin": 0.34,
+      "relevance_grade": 3
+    },
+    {
+      "sku_id": "SKU-SALMON-300",
+      "lot_id": "LOT-SALMON-241204C",
+      "depot_id": "depot-sh-01",
+      "title": "冰鲜挪威三文鱼刺身 300g",
+      "temp_zone": "chilled",
+      "channel": "collab",
+      "raw_score": 0.84,
+      "pack_grams": 300.0,
+      "unit_weight_kg": 0.38,
+      "base_margin": 0.34,
+      "relevance_grade": 3
+    },
+    {
+      "sku_id": "SKU-MILK-950",
+      "lot_id": "LOT-MILK-241204B",
+      "depot_id": "depot-sh-01",
+      "title": "每日巴氏鲜牛奶 950ml",
+      "temp_zone": "chilled",
+      "channel": "bm25",
+      "raw_score": 18.2,
+      "pack_grams": 950.0,
+      "unit_weight_kg": 1.0,
+      "base_margin": 0.24,
+      "relevance_grade": 2
+    },
+    {
+      "sku_id": "SKU-MILK-950",
+      "lot_id": "LOT-MILK-241204B",
+      "depot_id": "depot-sh-01",
+      "title": "每日巴氏鲜牛奶 950ml",
+      "temp_zone": "chilled",
+      "channel": "hot_item",
+      "raw_score": 105.0,
+      "pack_grams": 950.0,
+      "unit_weight_kg": 1.0,
+      "base_margin": 0.24,
+      "relevance_grade": 2
+    },
+    {
+      "sku_id": "SKU-STEAK-400",
+      "lot_id": "LOT-STEAK-241204D",
+      "depot_id": "depot-sh-01",
+      "title": "谷饲原切安格斯牛排 400g",
+      "temp_zone": "frozen",
+      "channel": "collab",
+      "raw_score": 0.78,
+      "pack_grams": 400.0,
+      "unit_weight_kg": 0.45,
+      "base_margin": 0.29,
+      "relevance_grade": 2
+    },
+    {
+      "sku_id": "SKU-CHERRY-500",
+      "lot_id": "LOT-CHERRY-NEAREXP",
+      "depot_id": "depot-sh-01",
+      "title": "智利车厘子 JJ级 500g",
+      "temp_zone": "chilled",
+      "channel": "hot_item",
+      "raw_score": 124.0,
+      "pack_grams": 500.0,
+      "unit_weight_kg": 0.55,
+      "base_margin": 0.35,
+      "relevance_grade": 2
+    },
+    {
+      "sku_id": "SKU-APPLE-1000",
+      "lot_id": "LOT-APPLE-241204F",
+      "depot_id": "depot-sh-01",
+      "title": "烟台红富士苹果 1kg",
+      "temp_zone": "ambient",
+      "channel": "hot_item",
+      "raw_score": 82.0,
+      "pack_grams": 1000.0,
+      "unit_weight_kg": 1.05,
+      "base_margin": 0.22,
+      "relevance_grade": 1
+    },
+    {
+      "sku_id": "SKU-SHRIMP-PASTE",
+      "lot_id": "LOT-PASTE-241204G",
+      "depot_id": "depot-sh-01",
+      "title": "手工速冻青虾滑 200g",
+      "temp_zone": "frozen",
+      "channel": "bm25",
+      "raw_score": 19.6,
+      "pack_grams": 200.0,
+      "unit_weight_kg": 0.25,
+      "base_margin": 0.28,
+      "relevance_grade": 2
+    },
+    {
+      "sku_id": "SKU-YOGURT-450",
+      "lot_id": "LOT-YOGURT-EMBARGO",
+      "depot_id": "depot-sh-01",
+      "title": "低温活菌酸奶 450g",
+      "temp_zone": "chilled",
+      "channel": "collab",
+      "raw_score": 0.88,
+      "pack_grams": 450.0,
+      "unit_weight_kg": 0.5,
+      "base_margin": 0.27,
+      "relevance_grade": 2
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coldchain-recall-mesh"
+version = "0.1.0"
+description = "生鲜冷链多路召回秩融合、温层履约网格拦截与临期禁售联动引擎"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+coldchain-mesh = "coldchain_recall_mesh.cli:main"

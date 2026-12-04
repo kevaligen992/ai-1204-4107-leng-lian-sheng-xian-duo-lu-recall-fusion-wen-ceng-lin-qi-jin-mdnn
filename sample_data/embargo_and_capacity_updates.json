@@ -1,0 +1,34 @@
+{
+  "update_batch_id": "upd-20261204-01",
+  "updated_at": 1733290600,
+  "new_embargoes": [
+    {
+      "lot_id": "LOT-SHRIMP-241204A",
+      "sku_id": "SKU-SHRIMP-500",
+      "reason_code": "BATCH_EMBARGO_LOCK",
+      "severity": "CRITICAL",
+      "issued_at": 1733290500,
+      "expires_at": null,
+      "active": true,
+      "notes": "冷库复检发现该批次包装微漏，立即触发全链路禁售"
+    }
+  ],
+  "depot_slot_updates": [
+    {
+      "depot_id": "depot-sh-01",
+      "temp_zone": "chilled",
+      "max_slots": 16,
+      "used_slots": 15,
+      "coldpack_capacity_kg": 18.0,
+      "coldpack_used_kg": 17.8,
+      "ambient_temp_c": 36.5
+    }
+  ],
+  "updated_vehicle_policy": {
+    "policy_id": "coldpack-v3-surge",
+    "max_coldpack_kg": 16.0,
+    "max_frozen_ratio": 0.55,
+    "reserved_slot_floor": 2,
+    "summer_surge_active": true
+  }
+}

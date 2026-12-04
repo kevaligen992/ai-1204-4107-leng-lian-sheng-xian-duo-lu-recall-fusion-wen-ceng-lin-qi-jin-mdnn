@@ -1,0 +1,33 @@
+{
+  "service_name": "coldchain_recall_mesh",
+  "rrf_k": 60.0,
+  "attention_temperature": 1.0,
+  "channel_weights": {
+    "bm25": 0.45,
+    "collab": 0.35,
+    "hot_item": 0.20
+  },
+  "near_expiry_buffer_seconds": {
+    "frozen": 21600,
+    "chilled": 14400,
+    "ambient": 7200
+  },
+  "thermal_transit_limits_min": {
+    "frozen": 45,
+    "chilled": 65,
+    "ambient": 120
+  },
+  "default_vehicle_policy": {
+    "policy_id": "coldpack-v2",
+    "max_coldpack_kg": 18.0,
+    "max_frozen_ratio": 0.65,
+    "reserved_slot_floor": 1,
+    "summer_surge_active": false
+  },
+  "rerank_weights": {
+    "fusion_score": 0.55,
+    "freshness_margin": 0.20,
+    "thermal_margin": 0.15,
+    "depot_headroom": 0.10
+  }
+}
