@@ -105,8 +105,14 @@ def rerank_fulfillable_candidates(
     depot_passed: dict[str, DepotGateVerdict],
     weights: RerankWeights,
     top_k: int = 10,
+    thermal_passed_by_lot: dict[tuple[str, str], ThermalDecision] | None = None,
+    depot_passed_by_lot: dict[tuple[str, str], DepotGateVerdict] | None = None,
 ) -> list[FulfillmentRankItem]:
-    """合并三道冷链门禁通过的候选并按融合相关性、鲜度裕度、温层安全与仓容余量重排。"""
+    """合并三道冷链门禁通过的候选并按融合相关性、鲜度裕度、温层安全与仓容余量重排。
+
+    `expiry_passed` 以 `sku_id` 为键时对应归并后的代表批次裁决；为兼容批次级调用，
+    额外支持 `(sku_id, lot_id)` 复合键的按批裁决映射。未提供复合映射时按 sku_id 回退。
+    """
     w_sum = (
         max(0.0, weights.fusion_score)
         + max(0.0, weights.freshness_margin)
@@ -121,11 +127,19 @@ def rerank_fulfillable_candidates(
         w_thermal = max(0.0, weights.thermal_margin) / w_sum
         w_depot = max(0.0, weights.depot_headroom) / w_sum
 
+    def _lookup(mapping, cand):
+        if mapping is None:
+            return None
+        key = (cand.sku_id, cand.lot_id)
+        if key in mapping:
+            return mapping[key]
+        return mapping.get(cand.sku_id)
+
     scored_rows: list[tuple[float, FusedCandidate, ThermalDecision, FreshnessVerdict, DepotGateVerdict]] = []
     for cand in fused_candidates:
-        t_dec = thermal_passed.get(cand.sku_id)
-        e_ver = expiry_passed.get(cand.sku_id)
-        d_ver = depot_passed.get(cand.sku_id)
+        t_dec = _lookup(thermal_passed_by_lot, cand) or _lookup(thermal_passed, cand)
+        e_ver = _lookup(expiry_passed, cand)
+        d_ver = _lookup(depot_passed_by_lot, cand) or _lookup(depot_passed, cand)
         if t_dec is None or e_ver is None or d_ver is None:
             continue
         if not (t_dec.passed and e_ver.passed and d_ver.passed):

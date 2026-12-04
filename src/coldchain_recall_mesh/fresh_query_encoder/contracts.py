@@ -48,6 +48,15 @@ class PackSpec:
             "unit_kind": self.unit_kind,
         }
 
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "PackSpec":
+        return cls(
+            raw_match=str(payload.get("raw_match", "")),
+            grams=payload.get("grams"),
+            count=payload.get("count"),
+            unit_kind=str(payload.get("unit_kind", "unspecified")),
+        )
+
 
 @dataclass(frozen=True)
 class TempIntentHint:
@@ -63,6 +72,14 @@ class TempIntentHint:
             "confidence": round(self.confidence, 4),
             "matched_cues": list(self.matched_cues),
         }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "TempIntentHint":
+        return cls(
+            preferred_zone=str(payload.get("preferred_zone", "chilled")),
+            confidence=float(payload.get("confidence", 0.0)),
+            matched_cues=tuple(str(c) for c in payload.get("matched_cues", ())),
+        )
 
 
 @dataclass(frozen=True)
@@ -116,3 +133,21 @@ class EncodedFreshQuery:
             "feature_hash": self.feature_hash,
             "warnings": list(self.warnings),
         }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "EncodedFreshQuery":
+        return cls(
+            request_id=str(payload.get("request_id", "")),
+            normalized_query=str(payload.get("normalized_query", "")),
+            as_of_ts=int(payload.get("as_of_ts", 0)),
+            tokens=tuple(str(t) for t in payload.get("tokens", ())),
+            term_idf_weights={
+                str(k): float(v) for k, v in dict(payload.get("term_idf_weights", {})).items()
+            },
+            temp_intent=TempIntentHint.from_dict(dict(payload.get("temp_intent", {}))),
+            pack_spec=PackSpec.from_dict(dict(payload.get("pack_spec", {}))),
+            eligible_doc_count=int(payload.get("eligible_doc_count", 0)),
+            excluded_future_doc_count=int(payload.get("excluded_future_doc_count", 0)),
+            feature_hash=str(payload.get("feature_hash", "")),
+            warnings=tuple(str(w) for w in payload.get("warnings", ())),
+        )

@@ -39,6 +39,7 @@ API_ROUTES: tuple[dict[str, str], ...] = (
     {"method": "POST", "path": "/api/recall", "summary": "执行生鲜冷链多路召回、三门禁拦截与履约重排"},
     {"method": "GET", "path": "/api/embargo", "summary": "查询当前生效的批次禁售指令与校验和"},
     {"method": "POST", "path": "/api/embargo", "summary": "发布或解除批次禁售指令并即时生效"},
+    {"method": "GET", "path": "/api/recall/receipt", "summary": "按 request_id 查询已落库的幂等可履约回执"},
     {"method": "GET", "path": "/api/depot/status", "summary": "查询前置仓温层槽位负载与缓存统计"},
     {"method": "POST", "path": "/api/depot/status", "summary": "更新前置仓温层槽位负载或冷媒运力策略"},
     {"method": "GET", "path": "/api/ledger", "summary": "查询跨阶段召回漏斗折损归因台账与完整性摘要"},
@@ -80,6 +81,7 @@ class ColdchainMeshRuntime:
             depot_filter=self.depot_filter,
             drop_ledger=self.drop_ledger,
             rerank_weights=RerankWeights.from_dict(self.mesh_config.get("rerank_weights", {})),
+            state_db=self.state_db,
         )
         self.default_scenario: dict[str, Any] = {}
         if bootstrap_default_scenario:
@@ -147,8 +149,33 @@ def execute_route(
                 request=req,
                 raw_candidates=candidates,
                 record_to_ledger=bool(payload.get("record_to_ledger", True)),
+                replay_cached_receipt=bool(payload.get("replay_cached_receipt", True)),
             )
             return HTTPStatus.OK, response.to_dict()
+
+        if verb == "GET" and clean_path == "/api/recall/receipt":
+            request_id = _first_param(qparams, "request_id")
+            if not request_id:
+                return HTTPStatus.BAD_REQUEST, {"error": "查询回执需提供 request_id"}
+            record = runtime.state_db.get_recall_receipt(request_id)
+            if record is None:
+                return HTTPStatus.NOT_FOUND, {"error": f"未找到回执: {request_id}"}
+            if not record.response_json:
+                # 占位尚未回填：同一请求仍在执行中
+                return HTTPStatus.ACCEPTED, {
+                    "request_id": record.request_id,
+                    "status": "IN_FLIGHT",
+                    "request_fingerprint": record.request_fingerprint,
+                }
+            return HTTPStatus.OK, {
+                "request_id": record.request_id,
+                "request_fingerprint": record.request_fingerprint,
+                "receipt_digest": record.receipt_digest,
+                "embargo_checksum": record.embargo_checksum,
+                "policy_hash": record.policy_hash,
+                "created_at": record.created_at,
+                "receipt": json.loads(record.response_json)["receipt"],
+            }
 
         if verb == "GET" and clean_path == "/api/embargo":
             active = runtime.expiry_gate.list_active_embargoes()

@@ -37,6 +37,22 @@ class StageDropRecord:
             "recorded_at": self.recorded_at,
         }
 
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "StageDropRecord":
+        return cls(
+            request_id=str(payload.get("request_id", "")),
+            query_text=str(payload.get("query_text", "")),
+            sku_id=str(payload.get("sku_id", "")),
+            lot_id=str(payload.get("lot_id", "")),
+            depot_id=str(payload.get("depot_id", "")),
+            stage_name=str(payload.get("stage_name", "")),
+            reason_code=str(payload.get("reason_code", "")),
+            detail=dict(payload.get("detail", {})),
+            embargo_checksum=str(payload.get("embargo_checksum", "")),
+            policy_hash=str(payload.get("policy_hash", "")),
+            recorded_at=int(payload.get("recorded_at", 0)),
+        )
+
 
 @dataclass(frozen=True)
 class LedgerQueryFilter:
@@ -76,6 +92,22 @@ class FunnelAttributionSnapshot:
             "policy_hash": self.policy_hash,
             "records": [r.to_dict() for r in self.records],
         }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "FunnelAttributionSnapshot":
+        return cls(
+            request_id=str(payload.get("request_id", "")),
+            total_fused_input=int(payload.get("total_fused_input", 0)),
+            survived_count=int(payload.get("survived_count", 0)),
+            total_dropped=int(payload.get("total_dropped", 0)),
+            drops_by_stage={str(k): int(v) for k, v in dict(payload.get("drops_by_stage", {})).items()},
+            drops_by_reason={str(k): int(v) for k, v in dict(payload.get("drops_by_reason", {})).items()},
+            embargo_checksum=str(payload.get("embargo_checksum", "")),
+            policy_hash=str(payload.get("policy_hash", "")),
+            records=tuple(
+                StageDropRecord.from_dict(dict(r)) for r in payload.get("records", ())
+            ),
+        )
 
 
 @dataclass(frozen=True)

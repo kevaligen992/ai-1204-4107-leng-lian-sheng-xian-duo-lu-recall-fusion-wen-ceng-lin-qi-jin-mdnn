@@ -5,11 +5,16 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from coldchain_recall_mesh.core.mesh_state_db import EmbargoStateError, MeshStateDB
+from coldchain_recall_mesh.core.mesh_state_db import (
+    EmbargoStateError,
+    EmbargoStateSnapshot as PersistedEmbargoSnapshot,
+    MeshStateDB,
+)
 from coldchain_recall_mesh.expiry_embargo_gate.contracts import (
     BatchLotRecord,
     EmbargoDirective,
     EmbargoGateSummary,
+    EmbargoStateSnapshot,
     FreshnessVerdict,
 )
 from coldchain_recall_mesh.expiry_embargo_gate.freshness_window_gate import (
@@ -97,30 +102,32 @@ class ExpiryEmbargoGateService:
         self._db.set_meta("embargo_checksum", checksum, int(updated_at))
         return checksum
 
+    def read_effective_state(self) -> EmbargoStateSnapshot:
+        """读取单一生效状态快照（生效禁售集合与校验和同源同事务）。"""
+        raw: PersistedEmbargoSnapshot = self._db.read_embargo_state_snapshot()
+        directives = tuple(
+            EmbargoDirective(
+                lot_id=str(item["lot_id"]),
+                sku_id=str(item["sku_id"]),
+                reason_code=str(item["reason_code"]),
+                severity=str(item["severity"]),
+                issued_at=int(item["issued_at"]),
+                expires_at=(
+                    int(item["expires_at"]) if item.get("expires_at") is not None else None
+                ),
+                active=bool(item.get("active", True)),
+                notes=str(item.get("notes", "")),
+            )
+            for item in raw.directives
+        )
+        return EmbargoStateSnapshot(
+            directives=directives,
+            embargo_checksum=raw.embargo_checksum,
+        )
+
     def list_active_embargoes(self) -> list[EmbargoDirective]:
         """读取 SQLite WAL 中当前所有生效中的批次禁售指令。"""
-        with self._db.readonly() as conn:
-            rows = conn.execute(
-                """
-                SELECT lot_id, sku_id, reason_code, severity, issued_at, expires_at, active, notes
-                FROM lot_embargoes
-                WHERE active = 1
-                ORDER BY issued_at DESC, lot_id ASC
-                """
-            ).fetchall()
-        return [
-            EmbargoDirective(
-                lot_id=str(r["lot_id"]),
-                sku_id=str(r["sku_id"]),
-                reason_code=str(r["reason_code"]),
-                severity=str(r["severity"]),
-                issued_at=int(r["issued_at"]),
-                expires_at=int(r["expires_at"]) if r["expires_at"] is not None else None,
-                active=bool(r["active"]),
-                notes=str(r["notes"]),
-            )
-            for r in rows
-        ]
+        return list(self.read_effective_state().directives)
 
     def current_embargo_checksum(self) -> str:
         """获取当前生效禁售快照的确定性版本校验和。"""
@@ -131,10 +138,17 @@ class ExpiryEmbargoGateService:
         candidates: list[FusedCandidate],
         now_ts: int,
         override_lots: dict[str, BatchLotRecord] | None = None,
+        embargo_snapshot: EmbargoStateSnapshot | None = None,
     ) -> EmbargoGateSummary:
-        """基于 SQLite WAL 实时禁售指令与半开保质期窗批量裁决候选。"""
-        active_list = self.list_active_embargoes()
-        checksum = self.current_embargo_checksum()
+        """基于 SQLite WAL 实时禁售指令与半开保质期窗批量裁决候选。
+
+        当传入 `embargo_snapshot` 时，整批候选严格使用该快照内的生效集与校验和裁决，
+        保证一次召回不会一半按旧单放行、一半按新禁售拦截。未传入时在方法内部一次性
+        读取一致快照（避免“读列表”与“算校验和”分属不同事务的竞态）。
+        """
+        snapshot = embargo_snapshot or self.read_effective_state()
+        active_list = list(snapshot.directives)
+        checksum = snapshot.embargo_checksum
         by_lot: dict[str, EmbargoDirective] = {d.lot_id: d for d in active_list}
         by_sku: dict[str, list[EmbargoDirective]] = defaultdict(list)
         for item in active_list:

@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import threading
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -23,6 +24,35 @@ class ConfigValidationError(ColdchainMeshError):
 
 class EmbargoStateError(ColdchainMeshError):
     """批次禁售状态读写异常。"""
+
+
+@dataclass(frozen=True)
+class EmbargoStateSnapshot:
+    """单一生效状态快照：与校验和同源读取的生效禁售指令集合。"""
+
+    directives: tuple[dict[str, Any], ...]
+    embargo_checksum: str
+
+
+@dataclass(frozen=True)
+class RecallReceiptRecord:
+    """已持久化的可履约回执（按 request_id 幂等）。"""
+
+    request_id: str
+    request_fingerprint: str
+    response_json: str
+    receipt_digest: str
+    embargo_checksum: str
+    policy_hash: str
+    created_at: int
+
+
+@dataclass(frozen=True)
+class ReceiptWriteOutcome:
+    """回执落库结果：`created=False` 表示命中既有幂等回执，本次未新写。"""
+
+    record: RecallReceiptRecord
+    created: bool
 
 
 SCHEMA_SQL = """
@@ -79,7 +109,55 @@ CREATE TABLE IF NOT EXISTS mesh_meta (
     meta_val TEXT NOT NULL,
     updated_at INTEGER NOT NULL
 );
+
+-- 可履约回执表：以 request_id 为幂等主键，保证同一请求重试返回同一回执且不重复落台账
+CREATE TABLE IF NOT EXISTS recall_receipts (
+    request_id TEXT PRIMARY KEY,
+    request_fingerprint TEXT NOT NULL,
+    response_json TEXT NOT NULL,
+    receipt_digest TEXT NOT NULL,
+    embargo_checksum TEXT NOT NULL,
+    policy_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_recall_receipts_digest
+    ON recall_receipts (receipt_digest, created_at);
 """
+
+
+def compute_embargo_checksum_from_rows(rows: list[Any]) -> str:
+    """按给定生效禁售行集合生成确定性 SHA-256 前 16 位摘要。
+
+    行可为 sqlite3.Row 或 dict，必须包含 lot_id / sku_id / reason_code /
+    severity / issued_at 字段，expires_at 允许为 NULL。用于让“读取生效集”
+    与“计算校验和”发生在同一快照读事务内，避免禁售变更与召回并发时出现
+    半新半旧的混合裁决。
+    """
+    payload: list[str] = []
+    for r in rows:
+        exp = r["expires_at"]
+        exp_val = -1 if exp is None else int(exp)
+        payload.append(
+            f"{r['lot_id']}|{r['sku_id']}|{r['reason_code']}|"
+            f"{r['severity']}|{int(r['issued_at'])}|{exp_val}"
+        )
+    raw = "\n".join(payload).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+EMBARGO_SNAPSHOT_SQL = """
+SELECT lot_id, sku_id, reason_code, severity, issued_at, expires_at
+FROM lot_embargoes
+WHERE active = 1
+ORDER BY lot_id ASC
+"""
+
+
+def _checksum_from_open_conn(conn: sqlite3.Connection) -> str:
+    """在调用方已开启的事务/读连接内计算禁售校验和。"""
+    rows = conn.execute(EMBARGO_SNAPSHOT_SQL).fetchall()
+    return compute_embargo_checksum_from_rows(list(rows))
 
 
 def atomic_write_json(target_path: str | Path, payload: dict[str, Any]) -> Path:
@@ -189,20 +267,43 @@ class MeshStateDB:
     def compute_embargo_checksum(self) -> str:
         """按当前生效禁售指令集合生成确定性 SHA-256 摘要。"""
         with self.readonly() as conn:
-            rows = conn.execute(
-                """
-                SELECT lot_id, sku_id, reason_code, severity, issued_at, COALESCE(expires_at, -1) AS exp
-                FROM lot_embargoes
-                WHERE active = 1
-                ORDER BY lot_id ASC
-                """
-            ).fetchall()
-        payload = [
-            f"{r['lot_id']}|{r['sku_id']}|{r['reason_code']}|{r['severity']}|{r['issued_at']}|{r['exp']}"
-            for r in rows
-        ]
-        raw = "\n".join(payload).encode("utf-8")
-        return hashlib.sha256(raw).hexdigest()[:16]
+            return _checksum_from_open_conn(conn)
+
+    def read_embargo_state_snapshot(self, write_lock: bool = False) -> "EmbargoStateSnapshot":
+        """在同一连接与同一读事务内一次性读取生效禁售集合及其校验和。
+
+        `write_lock=True` 时以 BEGIN IMMEDIATE 获取写锁，使“读取生效集—计算校验和”
+        与并发禁售发布串行化：召回要么看到变更前的整份旧生效集，要么看到整份新生效集，
+        绝不出现列表已含新批次而校验和仍按旧集计算的半新半旧竞态。
+        """
+        with self._lock:
+            conn = self._connect()
+            try:
+                if write_lock:
+                    conn.execute("BEGIN IMMEDIATE;")
+                else:
+                    conn.execute("BEGIN;")
+                rows = conn.execute(
+                    """
+                    SELECT lot_id, sku_id, reason_code, severity, issued_at, expires_at, active, notes
+                    FROM lot_embargoes
+                    WHERE active = 1
+                    ORDER BY issued_at DESC, lot_id ASC
+                    """
+                ).fetchall()
+                checksum = compute_embargo_checksum_from_rows(list(rows))
+                if conn.in_transaction:
+                    conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+        return EmbargoStateSnapshot(
+            directives=tuple(dict(r) for r in rows),
+            embargo_checksum=checksum,
+        )
 
     def get_meta(self, key: str, default: str = "") -> str:
         with self.readonly() as conn:
@@ -223,6 +324,192 @@ class MeshStateDB:
                 """,
                 (key, value, int(updated_at)),
             )
+
+    def get_recall_receipt(self, request_id: str) -> RecallReceiptRecord | None:
+        """按 request_id 读取既有可履约回执（重试幂等入口）。"""
+        with self.readonly() as conn:
+            row = conn.execute(
+                """
+                SELECT request_id, request_fingerprint, response_json, receipt_digest,
+                       embargo_checksum, policy_hash, created_at
+                FROM recall_receipts
+                WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return RecallReceiptRecord(
+            request_id=str(row["request_id"]),
+            request_fingerprint=str(row["request_fingerprint"]),
+            response_json=str(row["response_json"]),
+            receipt_digest=str(row["receipt_digest"]),
+            embargo_checksum=str(row["embargo_checksum"]),
+            policy_hash=str(row["policy_hash"]),
+            created_at=int(row["created_at"]),
+        )
+
+    def reserve_recall_receipt(
+        self,
+        request_id: str,
+        request_fingerprint: str,
+        created_at: int,
+        stale_after_seconds: int = 60,
+    ) -> tuple[str, RecallReceiptRecord | None]:
+        """原子占位同一 request_id 的回执执行权。
+
+        返回 (status, record)：
+        - `"claimed"`：本次取得执行权（可能是新建占位，或接管过期占位），应继续执行管线；
+        - `"exists"`：已有完整回执，应直接复用；
+        - `"in_flight"`：另一请求正持占位执行，调用方应短暂等待后回读；
+        - `"conflict"`：同键占位绑定了不同请求指纹，拒绝混用。
+        """
+        with self.transaction() as conn:
+            row = conn.execute(
+                """
+                SELECT request_id, request_fingerprint, response_json, receipt_digest,
+                       embargo_checksum, policy_hash, created_at
+                FROM recall_receipts
+                WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+            if row is None:
+                conn.execute(
+                    """
+                    INSERT INTO recall_receipts (
+                        request_id, request_fingerprint, response_json, receipt_digest,
+                        embargo_checksum, policy_hash, created_at
+                    )
+                    VALUES (?, ?, '', '', '', '', ?)
+                    """,
+                    (request_id, request_fingerprint, int(created_at)),
+                )
+                return "claimed", None
+
+            existing = RecallReceiptRecord(
+                request_id=str(row["request_id"]),
+                request_fingerprint=str(row["request_fingerprint"]),
+                response_json=str(row["response_json"]),
+                receipt_digest=str(row["receipt_digest"]),
+                embargo_checksum=str(row["embargo_checksum"]),
+                policy_hash=str(row["policy_hash"]),
+                created_at=int(row["created_at"]),
+            )
+            if existing.response_json:
+                if existing.request_fingerprint != request_fingerprint:
+                    return "conflict", existing
+                return "exists", existing
+            if existing.request_fingerprint != request_fingerprint:
+                return "conflict", existing
+            if int(created_at) - existing.created_at > int(stale_after_seconds):
+                # 崩溃遗留的过期占位：接管执行权
+                conn.execute(
+                    "UPDATE recall_receipts SET created_at = ? WHERE request_id = ?",
+                    (int(created_at), request_id),
+                )
+                return "claimed", None
+            return "in_flight", existing
+
+    def finalize_recall_receipt(
+        self,
+        request_id: str,
+        request_fingerprint: str,
+        response_json: str,
+        receipt_digest: str,
+        embargo_checksum: str,
+        policy_hash: str,
+        created_at: int,
+    ) -> bool:
+        """用占位行回填完整回执；仅当占位仍属同一请求指纹时成功。"""
+        with self.transaction() as conn:
+            updated = conn.execute(
+                """
+                UPDATE recall_receipts
+                SET request_fingerprint = ?, response_json = ?, receipt_digest = ?,
+                    embargo_checksum = ?, policy_hash = ?, created_at = ?
+                WHERE request_id = ? AND request_fingerprint = ? AND response_json = ''
+                """,
+                (
+                    request_fingerprint,
+                    response_json,
+                    receipt_digest,
+                    embargo_checksum,
+                    policy_hash,
+                    int(created_at),
+                    request_id,
+                    request_fingerprint,
+                ),
+            )
+            return bool(updated.rowcount)
+
+    def release_recall_receipt(self, request_id: str, request_fingerprint: str) -> bool:
+        """放弃未完成的占位，允许后续重试重新执行管线。"""
+        with self.transaction() as conn:
+            deleted = conn.execute(
+                """
+                DELETE FROM recall_receipts
+                WHERE request_id = ? AND request_fingerprint = ? AND response_json = ''
+                """,
+                (request_id, request_fingerprint),
+            )
+            return bool(deleted.rowcount)
+
+    def put_recall_receipt(
+        self,
+        request_id: str,
+        request_fingerprint: str,
+        response_json: str,
+        receipt_digest: str,
+        embargo_checksum: str,
+        policy_hash: str,
+        created_at: int,
+    ) -> ReceiptWriteOutcome:
+        """以 request_id 为主键幂等写入回执；并发重试时后到者读取先到者结果。
+
+        使用 INSERT ... ON CONFLICT DO NOTHING 并在唯一键冲突后回读：
+        同一 request_id 只有第一份回执生效，后续重试一律复用先写回执，
+        从而“同一请求重试不新增拦截记录”。
+        """
+        with self.transaction() as conn:
+            inserted = conn.execute(
+                """
+                INSERT INTO recall_receipts (
+                    request_id, request_fingerprint, response_json, receipt_digest,
+                    embargo_checksum, policy_hash, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(request_id) DO NOTHING
+                """,
+                (
+                    request_id,
+                    request_fingerprint,
+                    response_json,
+                    receipt_digest,
+                    embargo_checksum,
+                    policy_hash,
+                    int(created_at),
+                ),
+            )
+            row = conn.execute(
+                """
+                SELECT request_id, request_fingerprint, response_json, receipt_digest,
+                       embargo_checksum, policy_hash, created_at
+                FROM recall_receipts
+                WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+        record = RecallReceiptRecord(
+            request_id=str(row["request_id"]),
+            request_fingerprint=str(row["request_fingerprint"]),
+            response_json=str(row["response_json"]),
+            receipt_digest=str(row["receipt_digest"]),
+            embargo_checksum=str(row["embargo_checksum"]),
+            policy_hash=str(row["policy_hash"]),
+            created_at=int(row["created_at"]),
+        )
+        return ReceiptWriteOutcome(record=record, created=bool(inserted.rowcount))
 
     def export_state_snapshot(self, output_path: str | Path) -> Path:
         """导出当前 SQLite 状态为原子 JSON 快照用于审计或离线回放。"""

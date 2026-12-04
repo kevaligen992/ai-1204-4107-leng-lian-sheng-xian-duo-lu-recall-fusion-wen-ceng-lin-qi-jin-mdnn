@@ -42,7 +42,30 @@ class TestColdchainMeshE2E(unittest.TestCase):
         r_status, routes_payload = execute_route(self.runtime, "GET", "/routes")
         self.assertEqual(r_status, 200)
         paths = {r["path"] for r in routes_payload["routes"]}
-        self.assertTrue({"/healthz", "/routes", "/api/recall", "/api/embargo", "/api/depot/status", "/api/ledger"}.issubset(paths))
+        self.assertTrue({"/healthz", "/routes", "/api/recall", "/api/recall/receipt", "/api/embargo", "/api/depot/status", "/api/ledger"}.issubset(paths))
+
+    def test_recall_receipt_is_idempotent_and_queryable_over_http(self) -> None:
+        """同一 request_id 经 /api/recall 重试返回同一回执，不新增台账记录，并可经回执接口查询。"""
+        body = {"request_id": "e2e-receipt", "as_of_ts": 1733290000}
+        st1, rec1 = execute_route(self.runtime, "POST", "/api/recall", body=body)
+        self.assertEqual(st1, 200)
+        digest = rec1["receipt"]["receipt_digest"]
+        self.assertFalse(rec1["receipt"]["idempotent_reuse"])
+        ledger_after_first = execute_route(self.runtime, "GET", "/api/ledger", query_params={"request_id": ["e2e-receipt"]})[1]
+        total_after_first = ledger_after_first["summary"]["total_records"]
+
+        st2, rec2 = execute_route(self.runtime, "POST", "/api/recall", body=body)
+        self.assertEqual(st2, 200)
+        self.assertTrue(rec2["receipt"]["idempotent_reuse"])
+        self.assertEqual(rec2["receipt"]["receipt_digest"], digest)
+        ledger_after_second = execute_route(self.runtime, "GET", "/api/ledger", query_params={"request_id": ["e2e-receipt"]})[1]
+        self.assertEqual(ledger_after_second["summary"]["total_records"], total_after_first)
+
+        st3, receipt_body = execute_route(
+            self.runtime, "GET", "/api/recall/receipt", query_params={"request_id": ["e2e-receipt"]}
+        )
+        self.assertEqual(st3, 200)
+        self.assertEqual(receipt_body["receipt_digest"], digest)
 
     def test_live_embargo_and_depot_update_propagate_to_recall_and_ledger(self) -> None:
         """通过 HTTP API 发布禁售与更新满载槽位后，/api/recall 即刻拦截并在 /api/ledger 留痕。"""

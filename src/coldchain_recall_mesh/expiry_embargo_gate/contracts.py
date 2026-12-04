@@ -98,6 +98,25 @@ class FreshnessVerdict:
 
 
 @dataclass(frozen=True)
+class EmbargoStateSnapshot:
+    """单一生效状态快照：生效禁售指令集合与其同源校验和。
+
+    召回请求在开始时读取一份快照，后续 M3/M4/M5/M6 全部按该快照裁决，
+    保证禁售变更与召回请求并发提交时，本次结果完全按同一生效状态产出。
+    """
+
+    directives: tuple[EmbargoDirective, ...]
+    embargo_checksum: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "embargo_checksum": self.embargo_checksum,
+            "active_count": len(self.directives),
+            "directives": [d.to_dict() for d in self.directives],
+        }
+
+
+@dataclass(frozen=True)
 class EmbargoGateSummary:
     """批量保质期与临期禁售门禁裁决汇总。"""
 

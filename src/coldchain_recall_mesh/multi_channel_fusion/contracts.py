@@ -119,6 +119,25 @@ class FusionDiagnostics:
             "non_finite_sanitized": self.non_finite_sanitized,
         }
 
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "FusionDiagnostics":
+        return cls(
+            total_raw_records=int(payload.get("total_raw_records", 0)),
+            unique_sku_count=int(payload.get("unique_sku_count", 0)),
+            active_channels=tuple(str(c) for c in payload.get("active_channels", ())),
+            channel_max_raw={
+                str(k): float(v) for k, v in dict(payload.get("channel_max_raw", {})).items()
+            },
+            channel_min_raw={
+                str(k): float(v) for k, v in dict(payload.get("channel_min_raw", {})).items()
+            },
+            stabilized_lse_anchors={
+                str(k): float(v)
+                for k, v in dict(payload.get("stabilized_lse_anchors", {})).items()
+            },
+            non_finite_sanitized=int(payload.get("non_finite_sanitized", 0)),
+        )
+
 
 @dataclass(frozen=True)
 class FusionBatchResult:
